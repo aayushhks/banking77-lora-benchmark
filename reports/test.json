@@ -1,0 +1,39 @@
+{
+  "model": "TF-IDF + LinearSVC",
+  "split": "test",
+  "train_rows": 9199,
+  "train_seconds": 2.908025985999984,
+  "split_sha256": "ff1b5ccd69c1a1e63eb6317410eb0424564757577a19ad75db4d8345cc97c71f",
+  "n": 3080,
+  "correct": 2793,
+  "accuracy": 0.9068181818181819,
+  "macro_f1": 0.9069071390410511,
+  "invalid": 0,
+  "confusions": [
+    {
+      "actual": "top_up_failed",
+      "predicted": "top_up_reverted",
+      "count": 5
+    },
+    {
+      "actual": "why_verify_identity",
+      "predicted": "unable_to_verify_identity",
+      "count": 4
+    },
+    {
+      "actual": "transfer_timing",
+      "predicted": "balance_not_updated_after_bank_transfer",
+      "count": 4
+    },
+    {
+      "actual": "balance_not_updated_after_bank_transfer",
+      "predicted": "pending_transfer",
+      "count": 4
+    },
+    {
+      "actual": "verify_my_identity",
+      "predicted": "why_verify_identity",
+      "count": 4
+    }
+  ]
+}
