@@ -1,0 +1,39 @@
+{
+  "model": "TF-IDF + LinearSVC",
+  "split": "validation",
+  "train_rows": 9199,
+  "train_seconds": 3.399217240000098,
+  "split_sha256": "d5183ee3bbcbc8b13b63651362c8d008b155dc09cae3a429ee76336f99ee0cba",
+  "n": 770,
+  "correct": 683,
+  "accuracy": 0.887012987012987,
+  "macro_f1": 0.8868445805780715,
+  "invalid": 0,
+  "confusions": [
+    {
+      "actual": "wrong_exchange_rate_for_cash_withdrawal",
+      "predicted": "card_payment_wrong_exchange_rate",
+      "count": 3
+    },
+    {
+      "actual": "virtual_card_not_working",
+      "predicted": "getting_virtual_card",
+      "count": 3
+    },
+    {
+      "actual": "unable_to_verify_identity",
+      "predicted": "why_verify_identity",
+      "count": 2
+    },
+    {
+      "actual": "card_not_working",
+      "predicted": "declined_card_payment",
+      "count": 2
+    },
+    {
+      "actual": "compromised_card",
+      "predicted": "card_payment_not_recognised",
+      "count": 2
+    }
+  ]
+}
