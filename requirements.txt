@@ -1,0 +1,4 @@
+goaly-looper==0.1.0b11
+tokenizers==0.23.3
+scikit-learn==1.8.0
+numpy==2.3.5
