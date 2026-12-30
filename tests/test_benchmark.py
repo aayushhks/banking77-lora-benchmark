@@ -1,5 +1,6 @@
 """Regression checks for data separation, model inputs and hosted client handling."""
 
+import json
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -8,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from benchmark.data import Row, key, load
-from benchmark.looper import config, evaluate, run, train
+from benchmark.looper import batch_sizes, config, evaluate, run, train, updates
 from benchmark.metrics import score
 from benchmark.prompt import MAX_LEN, MAX_REPLY, Prompt
 
@@ -58,10 +59,22 @@ class DataTests(unittest.TestCase):
             (result["accuracy"], result["macro_f1"], result["invalid"]), (0.5, 0.5, 1)
         )
 
+    def test_full_workload(self):
+        sizes = batch_sizes(self.ds.train, self.prompt)
+        self.assertEqual((len(sizes), sum(sizes), max(sizes)), (575, 4075002, 7218))
+        self.assertEqual(
+            sum(len(self.prompt.query(r.text)) for r in self.ds.validation), 336476
+        )
+        self.assertEqual(config(8, max(sizes)).tokens_per_step, 7218)
+
     def test_same_setup(self):
-        self.assertEqual(config(8).optimizer, config(32).optimizer)
-        self.assertEqual(config(8).tokens_per_step, config(32).tokens_per_step)
-        self.assertEqual((config(8).kind.rank, config(32).kind.rank), (8, 32))
+        self.assertEqual(config(8, 7218).optimizer, config(32, 7218).optimizer)
+        self.assertEqual(
+            config(8, 7218).tokens_per_step, config(32, 7218).tokens_per_step
+        )
+        self.assertEqual(
+            (config(8, 7218).kind.rank, config(32, 7218).kind.rank), (8, 32)
+        )
 
 
 class ClientTests(unittest.IsolatedAsyncioTestCase):
@@ -82,13 +95,61 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
     async def test_save_before_evaluation(self):
         trainer = self.service.create_training_client.return_value
         trainer.optim_step.return_value.result.return_value = SimpleNamespace(
-            step=1, loss_sum=1, weighted_targets=2, metrics={}
+            step=1, loss_sum=1, weighted_targets=2, metrics={}, num_tokens=5
         )
         trainer.save_state.return_value.result.return_value = SimpleNamespace(id="id")
         with TemporaryDirectory() as folder:
-            name = await train(self.client, 8, self.rows, self.prompt, Path(folder))
-            self.assertIn(name, (Path(folder) / "training.json").read_text())
+            name = await train(
+                self.client, 8, self.rows, self.prompt, Path(folder), [5]
+            )
+            metadata = json.loads((Path(folder) / "training.json").read_text())
+            self.assertEqual(name, metadata["checkpoint"])
+            self.assertEqual(metadata["token_source"], "sdk")
+            self.assertEqual(metadata["train_tokens"], 5)
+            self.assertEqual(metadata["target_tokens"], 2)
+            self.assertGreater(metadata["tokens_per_second"], 0)
         self.service.wait_checkpoint.assert_awaited_once()
+
+    async def test_ordered_lookahead(self):
+        trainer = AsyncMock()
+        passes = [AsyncMock() for _ in range(3)]
+        steps = [AsyncMock() for _ in range(3)]
+        for i, step in enumerate(steps, 1):
+            step.result.return_value = i
+        trainer.forward_backward.side_effect = passes
+        trainer.optim_step.side_effect = steps
+        stream = updates(trainer, self.rows * 33, self.prompt)
+        self.assertEqual(await anext(stream), 1)
+        self.assertEqual(trainer.optim_step.await_count, 2)
+        self.assertEqual([step async for step in stream], [2, 3])
+        self.assertEqual(
+            [call[0] for call in trainer.method_calls],
+            ["forward_backward", "optim_step"] * 3,
+        )
+        trainer.optim_step.assert_awaited_with()
+        for i, call in enumerate(trainer.forward_backward.await_args_list):
+            self.assertNotIn("after", call.kwargs)
+            self.assertEqual(len(call.args[0]), [16, 16, 1][i])
+            self.assertNotIn("after", trainer.optim_step.await_args_list[i].kwargs)
+            passes[i].result.assert_awaited_once()
+            steps[i].result.assert_awaited_once()
+
+    async def test_failure_prevents_checkpoint(self):
+        trainer = self.service.create_training_client.return_value
+        trainer.forward_backward.return_value.result.side_effect = TimeoutError
+        with TemporaryDirectory() as folder, self.assertRaises(TimeoutError):
+            await train(self.client, 8, self.rows, self.prompt, Path(folder), [5])
+        trainer.save_state.assert_not_awaited()
+
+    async def test_missing_sdk_token_count(self):
+        trainer = self.service.create_training_client.return_value
+        trainer.optim_step.return_value.result.return_value = SimpleNamespace(
+            step=1, loss_sum=1, weighted_targets=2, metrics={}, num_tokens=None
+        )
+        with TemporaryDirectory() as folder:
+            await train(self.client, 8, self.rows, self.prompt, Path(folder), [5])
+            metadata = json.loads((Path(folder) / "training.json").read_text())
+            self.assertEqual(metadata["token_source"], "local tokenizer")
 
     async def test_dry_run_never_connects(self):
         args = SimpleNamespace(

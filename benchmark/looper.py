@@ -3,7 +3,10 @@
 import argparse
 import asyncio
 import json
+import math
 import os
+from collections import deque
+from collections.abc import AsyncIterator
 from getpass import getpass
 from itertools import batched
 from pathlib import Path
@@ -17,6 +20,8 @@ from looper_sdk import (
     SamplerConfig,
     SamplingParams,
     ServiceClient,
+    StepResult,
+    TrainingClient,
     TrainingConfig,
 )
 
@@ -29,15 +34,43 @@ CONCURRENCY = 8
 PROJECT = "banking77-lora-benchmark"
 
 
-def config(rank: int) -> TrainingConfig:
+def batch_sizes(rows: list[Row], prompt: Prompt) -> list[int]:
+    """Count all input and answer tokens in each ordered optimizer batch."""
+    return [
+        sum(len(prompt.query(r.text)) + len(prompt.answers[r.label]) for r in batch)
+        for batch in batched(rows, BATCH)
+    ]
+
+
+def config(rank: int, largest: int) -> TrainingConfig:
     """Keep the optimizer and token budget fixed across ranks."""
     return TrainingConfig(
         model=MODEL,
         kind=Lora(rank=rank),
-        tokens_per_step=BATCH * MAX_LEN,
+        tokens_per_step=max(MAX_LEN, largest),
         max_seq_len=MAX_LEN,
         optimizer=AdamW(learning_rate=1e-4, max_grad_norm=1.0),
     )
+
+
+async def updates(
+    trainer: TrainingClient, rows: list[Row], prompt: Prompt
+) -> AsyncIterator[StepResult]:
+    """Queue one batch ahead. Looper orders a single run by submission sequence."""
+    pending = deque()
+    for batch in batched(rows, BATCH):
+        data = [prompt.example(r) for r in batch]
+        backward = await trainer.forward_backward(data, CrossEntropy())
+        update = await trainer.optim_step()
+        pending.append((backward, update))
+        if len(pending) == 2:
+            backward, update = pending.popleft()
+            await backward.result(timeout_s=600)
+            yield await update.result(timeout_s=600)
+
+    for backward, update in pending:
+        await backward.result(timeout_s=600)
+        yield await update.result(timeout_s=600)
 
 
 async def train(
@@ -46,34 +79,58 @@ async def train(
     rows: list[Row],
     prompt: Prompt,
     folder: Path,
+    sizes: list[int],
 ) -> str:
     """Train one pass, keeping a local record of the published checkpoint."""
     name = f"bank77-r{rank}-{uuid4().hex[:10]}"
     async with await client.build() as service:
-        trainer = await service.create_training_client(config(rank), timeout_s=1200)
+        settings = config(rank, max(sizes))
+        trainer = await service.create_training_client(settings, timeout_s=1200)
+        seen = targets = measured_tokens = 0
+        reported = True
         start = perf_counter()
         with (folder / "steps.jsonl").open("w") as log:
-            for batch in batched(rows, BATCH):
-                data = [prompt.example(r) for r in batch]
-                op = await trainer.forward_backward(data, CrossEntropy())
-                await op.result(timeout_s=600)
-                step = await (await trainer.optim_step()).result(timeout_s=600)
+            async for step in updates(trainer, rows, prompt):
+                if step.step != seen + 1 or step.weighted_targets <= 0:
+                    raise RuntimeError(
+                        f"Unexpected optimizer result at step {step.step}"
+                    )
                 loss = step.loss_sum / step.weighted_targets
-                print(
-                    json.dumps(
-                        {"step": step.step, "loss": loss, "metrics": dict(step.metrics)}
-                    ),
-                    file=log,
-                    flush=True,
-                )
-                print(f"Step {step.step}  loss {loss:.4f}", flush=True)
+                if not math.isfinite(loss):
+                    raise RuntimeError(f"Non-finite loss at step {step.step}")
+                if step.num_tokens is None:
+                    reported = False
+                else:
+                    measured_tokens += step.num_tokens
+                seen += 1
+                targets += step.weighted_targets
+                entry = {
+                    "step": step.step,
+                    "loss": loss,
+                    "metrics": dict(step.metrics),
+                    "tokens": step.num_tokens,
+                    "targets": step.weighted_targets,
+                    "elapsed_seconds": perf_counter() - start,
+                }
+                print(json.dumps(entry), file=log, flush=True)
+                print(f"Step {seen}/{len(sizes)}  loss {loss:.4f}", flush=True)
+        if seen != len(sizes):
+            raise RuntimeError("Incomplete training pass")
         seconds = perf_counter() - start
         saved = await (await trainer.save_state(name)).result(timeout_s=600)
+        tokens = measured_tokens if reported else sum(sizes)
         metadata = {
             "checkpoint": name,
             "rank": rank,
             "train_seconds": seconds,
             "train_rows": len(rows),
+            "train_tokens": tokens,
+            "planned_tokens": sum(sizes),
+            "token_source": "sdk" if reported else "local tokenizer",
+            "target_tokens": targets,
+            "tokens_per_second": tokens / seconds,
+            "optimizer_steps": seen,
+            "tokens_per_step": settings.tokens_per_step,
         }
         (folder / "training.json").write_text(json.dumps(metadata, indent=2) + "\n")
         print(f"Checkpoint {name} saved. Waiting for publication.", flush=True)
@@ -119,7 +176,7 @@ async def run(args: argparse.Namespace) -> None:
     split = "smoke" if args.smoke else args.split
     folder = Path("runs") / split / args.variant
     rows = ds.validation[:8] if args.smoke else getattr(ds, split)
-    train_rows = ds.train[:BATCH] if args.smoke else ds.train
+    train_rows = ds.train[: 2 * BATCH] if args.smoke else ds.train
     training = folder / "training.json"
     if rank and args.split == "test":
         training = Path("runs/validation") / args.variant / "training.json"
@@ -129,19 +186,19 @@ async def run(args: argparse.Namespace) -> None:
             )
     meta = json.loads(training.read_text()) if rank and training.exists() else {}
     checkpoint = meta.get("checkpoint") if rank else f"base:{MODEL}"
-    if rank:
-        config(rank)
-    n_train = 0 if checkpoint else len(train_rows)
-    train_tokens = sum(
-        len(prompt.query(r.text)) + len(prompt.answers[r.label])
-        for r in train_rows[:n_train]
-    )
+    sizes = [] if checkpoint else batch_sizes(train_rows, prompt)
+    if sizes:
+        config(rank, max(sizes))
+    n_train = len(train_rows) if sizes else 0
+    train_tokens = sum(sizes)
     eval_tokens = sum(len(prompt.query(r.text)) for r in rows)
     print(f"{MODEL} | {args.variant} | {split} | {checkpoint or 'new adapter'}")
     print(
         f"{n_train} training examples ({train_tokens:,} tokens), {len(rows)} queries "
         f"({eval_tokens:,} prompt tokens, up to {MAX_REPLY} generated each)"
     )
+    if sizes:
+        print(f"{len(sizes)} updates, largest batch {max(sizes):,} tokens")
     if not args.execute:
         print("Plan only. No hosted requests.")
         return
@@ -157,7 +214,7 @@ async def run(args: argparse.Namespace) -> None:
         api_key=key.strip(),
     )
     if not checkpoint:
-        checkpoint = await train(client, rank, train_rows, prompt, folder)
+        checkpoint = await train(client, rank, train_rows, prompt, folder, sizes)
         meta = json.loads(training.read_text())
     start = perf_counter()
     predictions = await evaluate(client, checkpoint, rows, prompt)
@@ -172,6 +229,12 @@ async def run(args: argparse.Namespace) -> None:
         checkpoint=checkpoint,
         train_seconds=meta.get("train_seconds"),
         train_rows=meta.get("train_rows", 0),
+        train_tokens=meta.get("train_tokens", None if rank else 0),
+        token_source=meta.get("token_source"),
+        target_tokens=meta.get("target_tokens"),
+        tokens_per_second=meta.get("tokens_per_second"),
+        optimizer_steps=meta.get("optimizer_steps"),
+        eval_prompt_tokens=eval_tokens,
         peak_gpu_memory_gib=None,
         eval_seconds=perf_counter() - start,
     )
@@ -184,7 +247,7 @@ def main() -> None:
     group.add_argument(
         "--smoke",
         action="store_true",
-        help="Use eight validation queries and at most one update",
+        help="Use eight validation queries and at most two updates",
     )
     group.add_argument("--split", choices=["validation", "test"], default="validation")
     parser.add_argument(
