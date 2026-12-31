@@ -1,0 +1,66 @@
+{
+  "model": "Qwen/Qwen3.5-4B",
+  "split": "validation",
+  "variant": "r32-cosine-short",
+  "no_labels": true,
+  "recipe": {
+    "epochs": 2,
+    "schedule": "cosine",
+    "peak_lr": 0.0002,
+    "second_pass_seed": 43
+  },
+  "examples_seen": 18398,
+  "train_seconds": 1377.6518600829877,
+  "train_rows": 9199,
+  "train_tokens": 1011580,
+  "token_source": "sdk",
+  "target_tokens": 95218,
+  "tokens_per_second": 734.2783974022755,
+  "optimizer_steps": 1150,
+  "eval_prompt_tokens": 37716,
+  "peak_gpu_memory_gib": null,
+  "eval_seconds": 224.46895933290944,
+  "split_sha256": "d5183ee3bbcbc8b13b63651362c8d008b155dc09cae3a429ee76336f99ee0cba",
+  "zero_recall_intents": [],
+  "deposit": {
+    "correct": 7,
+    "total": 10,
+    "predicted": 7,
+    "recall": 0.7,
+    "precision": 1.0,
+    "as_bank_transfer": 0,
+    "bank_transfer_as_deposit": 0
+  },
+  "n": 770,
+  "correct": 712,
+  "accuracy": 0.9246753246753247,
+  "macro_f1": 0.9246630800513181,
+  "invalid": 1,
+  "confusions": [
+    {
+      "actual": "wrong_exchange_rate_for_cash_withdrawal",
+      "predicted": "card_payment_wrong_exchange_rate",
+      "count": 3
+    },
+    {
+      "actual": "transfer_into_account",
+      "predicted": "top_up_by_bank_transfer_charge",
+      "count": 2
+    },
+    {
+      "actual": "transfer_timing",
+      "predicted": "pending_transfer",
+      "count": 2
+    },
+    {
+      "actual": "card_arrival",
+      "predicted": "card_delivery_estimate",
+      "count": 2
+    },
+    {
+      "actual": "cash_withdrawal_not_recognised",
+      "predicted": "compromised_card",
+      "count": 2
+    }
+  ]
+}

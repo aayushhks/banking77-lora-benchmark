@@ -12,14 +12,18 @@ MAX_REPLY = 32
 class Prompt:
     """Use a common label vocabulary for the base model and both adapters."""
 
-    def __init__(self, labels: list[str]):
+    def __init__(self, labels: list[str], *, no_labels: bool = False):
         self.tokenizer = Tokenizer.from_file(str(asset("tokenizer.json")))
         self.end = self.tokenizer.token_to_id("<|im_end|>")
+        self.no_labels = no_labels
+        instruction = "Classify the banking query. Reply with exactly one intent"
+        if not no_labels:
+            instruction += " from this list"
+        instruction += ", preserving underscores. No explanation.\n"
+        if not no_labels:
+            instruction += "\n".join(labels)
         self.prefix = self.encode(
-            "<|im_start|>system\nClassify the banking query. Reply with exactly one "
-            "intent from this list, preserving underscores. No explanation.\n"
-            + "\n".join(labels)
-            + "<|im_end|>\n<|im_start|>user\n"
+            f"<|im_start|>system\n{instruction}<|im_end|>\n<|im_start|>user\n"
         )
         self.suffix = self.encode(
             "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"

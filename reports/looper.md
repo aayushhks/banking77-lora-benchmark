@@ -1,0 +1,58 @@
+# Banking77 experiment log
+
+## Full-list validation
+
+All three Qwen3.5-4B runs used the same ordered 770 validation queries, with 10 per intent. Each adapter completed all 575 updates and trained on 4,075,002 tokens, including 47,609 supervised targets. The SDK reported both counts. Peak GPU memory was unavailable.
+
+| Variant | Correct | Accuracy | Macro F1 | Invalid | Training (s) | Tokens/s | Evaluation (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base | 526 | 68.31% | 66.48% | 5 | — | — | 194.80 |
+| Rank 8 | 687 | 89.22% | 89.14% | 1 | 996.49 | 4,089.35 | 217.45 |
+| Rank 32 | 688 | 89.35% | 89.31% | 1 | 1,087.33 | 3,747.70 | 209.48 |
+
+Rank 32 gained one net correct answer over rank 8 and took 90.84 seconds longer to train. Both adapters confused card arrival with delivery estimates on four queries each. The base model made that error eight times. Aggregate counts cannot identify which individual errors changed. Run `python -m benchmark.compare` with the local prediction files for paired changes and intervals.
+
+## Queueing pilot
+
+We applied Goaly's [operation ordering technique](https://github.com/goalyinc/looper-cookbook/blob/main/tutorials/203_operations.ipynb) with [one extra update queued](https://github.com/goalyinc/looper-cookbook/blob/main/tutorials/204_sft_loop.ipynb). Each mode started a separate rank-32 trainer using the same 320 examples, 20 batches and 142,017 tokens.
+
+| Mode | Training (s) | Total (s) | Tokens/s | Tokens/s after step 2 | Target-weighted loss |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Serial | 112.01 | 141.01 | 1,267.9 | 3,041.1 | 0.21943 |
+| Queued | 98.69 | 125.34 | 1,439.0 | 4,080.2 | 0.22025 |
+
+One pair showed 1.135× throughput overall and 1.342× after the first two steps. Startup and service conditions can vary. Both modes processed the same token volume. At the reported rate of $0.37 per million training tokens, both cost an estimated $0.0525 in training tokens. Session and sampling charges are separate.
+
+## Looper feedback
+
+- A rank-32 smoke sampler stopped during startup without a diagnostic reason in the exception. Retrying with the saved checkpoint completed all eight predictions with zero additional training rows.
+- The server rejected an explicit `after` dependency within the same run. Submission order worked. An SDK example or client-side check for this restriction would help.
+- Step one took 66.71 s serially and 65.64 s queued. Steps 3–20 averaged 2.33 s and 1.74 s, respectively. Separate startup timing would make short comparisons easier to interpret.
+- [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) describes higher ranks as more expensive. The reported token rate was identical at ranks 8 and 32 for this model. Clarifying when compute requirements affect the price would help users plan runs.
+
+## Short-prompt findings
+
+Both short runs used 505,790 training tokens and 47,609 supervised targets over 575 updates. At the reported $0.37 per million, the token charge falls from $1.5078 to $0.1871 per adapter. Session and sampling charges are separate. The two short runs averaged 1.60 and 1.35 seconds per update at ranks 8 and 32, including the first step. These timings cannot establish a fixed latency floor.
+
+| Validation comparison | Accuracy change (pp) | Paired 95% interval (pp) | Fixed | Regressed |
+| --- | ---: | ---: | ---: | ---: |
+| Rank 8 short vs full | −2.86 | −4.81 to −1.04 | 25 | 47 |
+| Rank 32 short vs full | −0.65 | −2.34 to +1.17 | 27 | 32 |
+| Rank 32 vs rank 8, short | +2.34 | +1.04 to +3.64 | 26 | 8 |
+
+The short prompt has precedent in [a Qwen2.5 experiment](https://github.com/alphindas/banking77-lora-intent) and [a Qwen3 experiment](https://github.com/Legend2006H/lora-qwen3-banking77). This comparison measures the effects of rank and prompt length on the same Looper workload. Each interval describes sampling uncertainty over queries, with only one trained checkpoint per configuration.
+
+## Deposit error analysis
+
+The one-pass rank-32 short adapter got 683 of 770 validation queries right, five fewer than the full prompt. The deposit class alone accounted for six fewer correct answers. On the remaining 760 queries, the short adapter got 683 right and the full adapter got 682 right.
+
+| Validation variant | Correct deposits out of 10 | Routed to bank transfer | Deposit predictions across 770 |
+| --- | ---: | ---: | ---: |
+| Rank 8 full | 7 | 1 | 7 |
+| Rank 32 full | 6 | 1 | 6 |
+| Rank 8 short | 0 | 8 | 0 |
+| Rank 32 short | 0 | 10 | 0 |
+
+The local audit decoded all 171 deposit targets correctly and verified their supervision masks. In a separate training-set probe, rank 32 short produced zero correct deposit labels. It returned the bank-transfer balance label 166 times (97.08%), transfer timing twice, and three other intents once each. This was an inference-only check of the existing checkpoint. It measures fit on seen queries and is excluded from validation and test scores.
+
+The follow-up evaluates a two-pass cosine schedule on validation. Track deposit precision alongside recall to catch false positives, inspect all zero-recall intents and compare accuracy and macro F1 against the one-pass short baseline. Use a matched full-list control to measure the prompt effect under the new recipe. A recovery would leave the contributions of the learning rate, schedule and additional training unresolved.

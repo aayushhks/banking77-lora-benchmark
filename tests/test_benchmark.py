@@ -83,7 +83,7 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         self.client = AsyncMock()
         self.client.build.return_value.__aenter__.return_value = self.service
         self.rows = [Row("text", "label")]
-        self.prompt = MagicMock(end=1)
+        self.prompt = MagicMock(end=1, no_labels=False)
 
     async def test_sampling_cleanup(self):
         sampler = self.service.create_sampling_client.return_value
@@ -153,9 +153,13 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_dry_run_never_connects(self):
         args = SimpleNamespace(
-            variant="r8", split="validation", smoke=True, execute=False
+            variant="r8", split="validation", smoke=True, execute=False, no_labels=False
         )
-        with patch("benchmark.looper.ServiceClient.Config.build") as build:
+        with (
+            TemporaryDirectory() as tmp,
+            patch("benchmark.looper.RUNS", Path(tmp)),
+            patch("benchmark.looper.ServiceClient.Config.build") as build,
+        ):
             await run(args)
             build.assert_not_called()
 

@@ -1,0 +1,196 @@
+{
+  "r8": {
+    "model": "Qwen/Qwen3.5-4B",
+    "split": "validation",
+    "variant": "r8",
+    "train_seconds": 996.4923869580962,
+    "train_rows": 9199,
+    "train_tokens": 4075002,
+    "token_source": "sdk",
+    "target_tokens": 47609,
+    "tokens_per_second": 4089.3458428110994,
+    "optimizer_steps": 575,
+    "eval_prompt_tokens": 336476,
+    "peak_gpu_memory_gib": null,
+    "eval_seconds": 217.45055591594428,
+    "split_sha256": "d5183ee3bbcbc8b13b63651362c8d008b155dc09cae3a429ee76336f99ee0cba",
+    "n": 770,
+    "correct": 687,
+    "accuracy": 0.8922077922077922,
+    "macro_f1": 0.8913810093509952,
+    "invalid": 1,
+    "confusions": [
+      {
+        "actual": "card_arrival",
+        "predicted": "card_delivery_estimate",
+        "count": 4
+      },
+      {
+        "actual": "top_up_by_bank_transfer_charge",
+        "predicted": "transfer_fee_charged",
+        "count": 3
+      },
+      {
+        "actual": "wrong_exchange_rate_for_cash_withdrawal",
+        "predicted": "card_payment_wrong_exchange_rate",
+        "count": 3
+      },
+      {
+        "actual": "top_up_reverted",
+        "predicted": "top_up_failed",
+        "count": 2
+      },
+      {
+        "actual": "why_verify_identity",
+        "predicted": "verify_my_identity",
+        "count": 2
+      }
+    ]
+  },
+  "r32": {
+    "model": "Qwen/Qwen3.5-4B",
+    "split": "validation",
+    "variant": "r32",
+    "train_seconds": 1087.3334777080454,
+    "train_rows": 9199,
+    "train_tokens": 4075002,
+    "token_source": "sdk",
+    "target_tokens": 47609,
+    "tokens_per_second": 3747.702138804337,
+    "optimizer_steps": 575,
+    "eval_prompt_tokens": 336476,
+    "peak_gpu_memory_gib": null,
+    "eval_seconds": 209.4800941250287,
+    "split_sha256": "d5183ee3bbcbc8b13b63651362c8d008b155dc09cae3a429ee76336f99ee0cba",
+    "n": 770,
+    "correct": 688,
+    "accuracy": 0.8935064935064935,
+    "macro_f1": 0.8931215236881168,
+    "invalid": 1,
+    "confusions": [
+      {
+        "actual": "card_arrival",
+        "predicted": "card_delivery_estimate",
+        "count": 4
+      },
+      {
+        "actual": "top_up_by_bank_transfer_charge",
+        "predicted": "transfer_fee_charged",
+        "count": 3
+      },
+      {
+        "actual": "exchange_via_app",
+        "predicted": "fiat_currency_support",
+        "count": 3
+      },
+      {
+        "actual": "transfer_not_received_by_recipient",
+        "predicted": "transfer_timing",
+        "count": 3
+      },
+      {
+        "actual": "passcode_forgotten",
+        "predicted": "unable_to_verify_identity",
+        "count": 3
+      }
+    ]
+  },
+  "r8-short": {
+    "model": "Qwen/Qwen3.5-4B",
+    "split": "validation",
+    "variant": "r8-short",
+    "no_labels": true,
+    "train_seconds": 922.312260332983,
+    "train_rows": 9199,
+    "train_tokens": 505790,
+    "token_source": "sdk",
+    "target_tokens": 47609,
+    "tokens_per_second": 548.3934473747473,
+    "optimizer_steps": 575,
+    "eval_prompt_tokens": 37716,
+    "peak_gpu_memory_gib": null,
+    "eval_seconds": 277.15661054244265,
+    "split_sha256": "d5183ee3bbcbc8b13b63651362c8d008b155dc09cae3a429ee76336f99ee0cba",
+    "n": 770,
+    "correct": 665,
+    "accuracy": 0.8636363636363636,
+    "macro_f1": 0.8615020398659978,
+    "invalid": 12,
+    "confusions": [
+      {
+        "actual": "balance_not_updated_after_cheque_or_cash_deposit",
+        "predicted": "balance_not_updated_after_bank_transfer",
+        "count": 8
+      },
+      {
+        "actual": "balance_not_updated_after_bank_transfer",
+        "predicted": "transfer_timing",
+        "count": 6
+      },
+      {
+        "actual": "card_arrival",
+        "predicted": "card_delivery_estimate",
+        "count": 4
+      },
+      {
+        "actual": "supported_cards_and_currencies",
+        "predicted": "apple_pay_or_google_pay",
+        "count": 4
+      },
+      {
+        "actual": "transfer_not_received_by_recipient",
+        "predicted": "transfer_timing",
+        "count": 4
+      }
+    ]
+  },
+  "r32-short": {
+    "model": "Qwen/Qwen3.5-4B",
+    "split": "validation",
+    "variant": "r32-short",
+    "no_labels": true,
+    "train_seconds": 774.7527394997887,
+    "train_rows": 9199,
+    "train_tokens": 505790,
+    "token_source": "sdk",
+    "target_tokens": 47609,
+    "tokens_per_second": 652.8405441025716,
+    "optimizer_steps": 575,
+    "eval_prompt_tokens": 37716,
+    "peak_gpu_memory_gib": null,
+    "eval_seconds": 232.32539920927957,
+    "split_sha256": "d5183ee3bbcbc8b13b63651362c8d008b155dc09cae3a429ee76336f99ee0cba",
+    "n": 770,
+    "correct": 683,
+    "accuracy": 0.887012987012987,
+    "macro_f1": 0.8860428755577288,
+    "invalid": 4,
+    "confusions": [
+      {
+        "actual": "balance_not_updated_after_cheque_or_cash_deposit",
+        "predicted": "balance_not_updated_after_bank_transfer",
+        "count": 10
+      },
+      {
+        "actual": "balance_not_updated_after_bank_transfer",
+        "predicted": "transfer_timing",
+        "count": 5
+      },
+      {
+        "actual": "card_arrival",
+        "predicted": "card_delivery_estimate",
+        "count": 4
+      },
+      {
+        "actual": "transfer_not_received_by_recipient",
+        "predicted": "transfer_timing",
+        "count": 4
+      },
+      {
+        "actual": "order_physical_card",
+        "predicted": "card_delivery_estimate",
+        "count": 3
+      }
+    ]
+  }
+}

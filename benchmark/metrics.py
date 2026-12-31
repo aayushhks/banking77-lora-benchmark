@@ -9,6 +9,29 @@ from sklearn.metrics import accuracy_score, f1_score
 
 from .data import Row
 
+DEPOSIT = "balance_not_updated_after_cheque_or_cash_deposit"
+TRANSFER = "balance_not_updated_after_bank_transfer"
+
+
+def intent_diagnostics(gold: list[str], predictions: list[str]) -> dict:
+    """Track deposit recall and false positives across all evaluated intents."""
+    counts = Counter(zip(gold, predictions, strict=True))
+    total = gold.count(DEPOSIT)
+    predicted = predictions.count(DEPOSIT)
+    hits = counts[DEPOSIT, DEPOSIT]
+    return {
+        "zero_recall_intents": sorted(y for y in set(gold) if not counts[y, y]),
+        "deposit": {
+            "correct": hits,
+            "total": total,
+            "predicted": predicted,
+            "recall": hits / total if total else None,
+            "precision": hits / predicted if predicted else None,
+            "as_bank_transfer": counts[DEPOSIT, TRANSFER],
+            "bank_transfer_as_deposit": counts[TRANSFER, DEPOSIT],
+        },
+    }
+
 
 def score(rows: list[Row], predictions: list[str], labels: list[str]) -> dict:
     """Count unknown outputs as misses and average F1 over the fixed label set."""
@@ -19,6 +42,7 @@ def score(rows: list[Row], predictions: list[str], labels: list[str]) -> dict:
         if y != p
     )
     return {
+        **intent_diagnostics(gold, predictions),
         "n": len(rows),
         "correct": sum(y == p for y, p in zip(gold, predictions, strict=True)),
         "accuracy": accuracy_score(gold, predictions),
