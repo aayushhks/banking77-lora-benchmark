@@ -1,0 +1,66 @@
+{
+  "model": "Qwen/Qwen3.5-4B",
+  "split": "test",
+  "variant": "r32-cosine",
+  "no_labels": false,
+  "recipe": {
+    "epochs": 2,
+    "schedule": "cosine",
+    "peak_lr": 0.0002,
+    "second_pass_seed": 43
+  },
+  "examples_seen": 18398,
+  "train_seconds": 2069.899331500288,
+  "train_rows": 9199,
+  "train_tokens": 8150004,
+  "token_source": "sdk",
+  "target_tokens": 95218,
+  "tokens_per_second": 3937.39148371664,
+  "optimizer_steps": 1150,
+  "eval_prompt_tokens": 1344699,
+  "peak_gpu_memory_gib": null,
+  "eval_seconds": 438.17159937508404,
+  "split_sha256": "ff1b5ccd69c1a1e63eb6317410eb0424564757577a19ad75db4d8345cc97c71f",
+  "zero_recall_intents": [],
+  "deposit": {
+    "correct": 39,
+    "total": 40,
+    "predicted": 41,
+    "recall": 0.975,
+    "precision": 0.9512195121951219,
+    "as_bank_transfer": 0,
+    "bank_transfer_as_deposit": 1
+  },
+  "n": 3080,
+  "correct": 2910,
+  "accuracy": 0.9448051948051948,
+  "macro_f1": 0.9447028367646036,
+  "invalid": 0,
+  "confusions": [
+    {
+      "actual": "top_up_reverted",
+      "predicted": "top_up_failed",
+      "count": 5
+    },
+    {
+      "actual": "balance_not_updated_after_bank_transfer",
+      "predicted": "transfer_timing",
+      "count": 5
+    },
+    {
+      "actual": "balance_not_updated_after_bank_transfer",
+      "predicted": "transfer_not_received_by_recipient",
+      "count": 5
+    },
+    {
+      "actual": "card_delivery_estimate",
+      "predicted": "card_arrival",
+      "count": 4
+    },
+    {
+      "actual": "direct_debit_payment_not_recognised",
+      "predicted": "card_payment_not_recognised",
+      "count": 4
+    }
+  ]
+}

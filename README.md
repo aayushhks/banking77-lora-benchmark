@@ -1,115 +1,106 @@
-# Banking77 LoRA benchmark
+# Banking77 · How much does the label list cost?
 
-Can we remove the list of 77 intent names from every training and inference prompt while keeping accuracy within one percentage point of the full prompt? We compare both prompts at LoRA ranks 8 and 32 on Goaly Looper, alongside untuned Qwen3.5-4B and a linear SVM.
+Removing the 77 intent names from every prompt reduced **training tokens by 87.59%** and **training time by 33.44%** in a matched pair of LoRA runs on Goaly Looper. The short prompt got **2,905 of 3,080** test queries right, five fewer than the full list. It met the accuracy criterion set before the final comparison.
 
-## Validation results
+![Training cost fell from $3.02 to $0.37. Short minus full accuracy was −0.16 percentage points, with a 95% interval from −0.78 to +0.45.](reports/tradeoff.svg)
 
-| Model | Correct | Accuracy | Macro F1 | Training time |
+## Official test results
+
+Each of the 77 banking intents has 40 test queries. The final comparison uses the last two rows. Both adapters started from Qwen3.5-4B and used the same training recipe and query order.
+
+| Model | Correct | Accuracy | Macro F1 | Invalid outputs |
 | --- | ---: | ---: | ---: | ---: |
-| [TF-IDF + linear SVM](reports/validation.json) | 683 / 770 | 88.70% | 88.68% | 3.40 s (CPU) |
-| Qwen3.5-4B | 526 / 770 | 68.31% | 66.48% | — |
-| LoRA rank 8, full list | 687 / 770 | 89.22% | 89.14% | 996.49 s |
-| LoRA rank 32, full list | 688 / 770 | 89.35% | 89.31% | 1,087.33 s |
-| LoRA rank 8, short | 665 / 770 | 86.36% | 86.15% | 922.31 s |
-| LoRA rank 32, short | 683 / 770 | 88.70% | 88.60% | 774.75 s |
+| Qwen3.5-4B, untuned | 2,133 | 69.25% | 67.30% | 10 |
+| [TF-IDF + linear SVM](reports/test.json) | 2,793 | 90.68% | 90.69% | 0 |
+| Rank 8, one pass, full list | 2,820 | 91.56% | 91.56% | 3 |
+| [Rank 32, two passes, full list](reports/r32-cosine-test.json) | 2,910 | **94.48%** | **94.47%** | 0 |
+| [Rank 32, two passes, short](reports/r32-cosine-short-test.json) | 2,905 | **94.32%** | **94.41%** | 5 |
 
-Removing the list reduced training time by 7.44% at rank 8 and 28.75% at rank 32 in one run per configuration. Rank 32 short missed five more validation queries overall than rank 32 full. Its paired accuracy difference was −0.65 percentage points (95% interval −2.34 to +1.17). The validation interval includes differences worse than the one-point margin.
+**Decision rule.** The lower endpoint of the paired 95% interval for short minus full accuracy had to exceed −1.00 percentage point. The observed difference was **−0.16 points** with a **95% interval of −0.78 to +0.45**. The lower endpoint cleared the margin by 0.22 points. The interval includes zero, so either prompt could be more accurate.
 
-See the [four validation summaries](reports/adapters-validation.json) and [experiment log](reports/looper.md). The [SVM test result](reports/test.json) and untuned Qwen test result (2,133/3,080, 69.25%) are separate from validation.
+**What changed.** Both adapters answered 2,861 queries correctly and missed 126. The short prompt fixed 44 errors and introduced 49. Five short outputs fell outside the allowed label set. They count as errors. A production router should validate every output against the 77 labels and send invalid responses to a fallback queue. These results exclude any fallback.
 
-### Error analysis
+[Paired summary](reports/paired-test.json) · [Grouped prediction counts](reports/paired-counts.csv) · [Experiment log and Looper feedback](reports/looper.md)
 
-The short rank-32 adapter routed all ten delayed cheque or cash deposit queries to the bank-transfer balance intent. Rank 8 short made that same substitution eight times. The labels share their first four tokens. A local round trip verified all 171 training targets for the deposit intent. The rank-32 short checkpoint also missed all 171 deposit training queries, routing 166 to bank transfer. This establishes a failure on seen examples under greedy decoding. The underlying cause remains open.
+## Cost and time
 
-Run `python -m benchmark.diagnose` after all four validation runs to compare per-intent predictions locally. The optional `--probe-train` flag spends sampling credits to check the rank-32 short checkpoint on 171 deposit training queries. It writes only under `runs/diagnostics/`. Training-set recall diagnoses fit and must stay separate from held-out metrics.
+| Per rank-32 checkpoint | Full list | Short prompt | Change |
+| --- | ---: | ---: | ---: |
+| Training tokens reported by SDK | 8,150,004 | 1,011,580 | −87.59% |
+| Estimated training token charge | $3.0155 | $0.3743 | −87.59% |
+| Training time | 34.50 min | 22.96 min | −33.44% |
+| Test prompt tokens | 1,344,699 | 149,659 | −88.87% |
+| Test evaluation time | 438.17 s | 455.82 s | +4.03% |
 
-### Rank-32 follow-up
+Charges use the reported rate of $0.37 per million training tokens. They exclude sessions and inference. Testing reused both checkpoints. Training time includes SDK round trips and excludes resource allocation and checkpoint upload. Test time includes sampler startup. The shorter test prompts took 17.65 seconds longer in this pair, so the experiment provides no evidence of a serving speedup. Peak GPU memory was unavailable.
 
-The follow-up starts a fresh adapter from the base model. It uses two passes, a peak learning rate of 0.0002 and cosine decay toward zero over 1,150 updates. Pass one retains the original order. Pass two reshuffles the same 9,199 rows with seed 43. Each pass ends with a 15-row batch. Both prompt variants reserve 7,257 tokens per step. Multiple settings change together, so this tests the recipe as a whole.
+## What prompted the second experiment
 
-Preview the short run locally with `python -m benchmark.looper r32 --no-labels --cosine`. Add `--execute` to train and validate. Review accuracy, macro F1, deposit recall and precision, reverse confusion and any intents with zero recall. Compare against the original short run using `python -m benchmark.compare`. For the matched full-list control, omit `--no-labels`. The new folders are `r32-cosine-short` and `r32-cosine`. Keep decisions on validation and freeze the recipe before further test evaluation.
+At one pass, increasing rank from 8 to 32 with the full list gained just **one validation answer** and left the training token count unchanged. Removing the repeated list reduced the token count substantially. It also exposed a failure hidden by the aggregate score.
 
-After short validation, `python -m benchmark.diagnose --cosine` includes the follow-up in the local report. An optional `--probe-train` samples the new checkpoint with a separate cache. Each training diagnostic uses only examples from the deposit class.
+| Validation run | Correct / 770 | Accuracy | Macro F1 | Cheque or cash deposit recall |
+| --- | ---: | ---: | ---: | ---: |
+| Rank 8, one pass, full | 687 | 89.22% | 89.14% | 7/10 |
+| Rank 32, one pass, full | 688 | 89.35% | 89.31% | 6/10 |
+| Rank 8, one pass, short | 665 | 86.36% | 86.15% | 0/10 |
+| Rank 32, one pass, short | 683 | 88.70% | 88.60% | 0/10 |
+| [Rank 32, two passes, full](reports/r32-cosine-validation.json) | 714 | 92.73% | 92.72% | 8/10 |
+| [Rank 32, two passes, short](reports/r32-cosine-short-validation.json) | 712 | 92.47% | 92.47% | 7/10 |
 
-## Prompt comparison
+The one-pass short rank-32 adapter routed every delayed cheque or cash deposit in validation to the bank-transfer intent. An audit verified the encoded labels and masks on 171 deposit training rows. The same checkpoint then missed **all 171** in a training-set probe, predicting bank transfer 166 times.
 
-The short prompt removes the list and the words “from this list” in both training and evaluation. The exact supervised intent strings, stop token, loss mask policy and decoding settings stay fixed. Each rank starts from the same base model for each prompt. This measures the combined change to training and inference.
+The two-pass short adapter recovered 7/10 validation cases and **37/40 test cases**, with no false positives for this intent. The matched full adapter got 39/40 with two false positives. Pass count, peak learning rate, schedule and second-pass ordering changed together. The experiment cannot isolate which change drove the recovery.
 
-| Per adapter | Full list | Short prompt |
-| --- | ---: | ---: |
-| SDK training tokens | 4,075,002 | 505,790 |
-| Supervised tokens | 47,609 | 47,609 |
-| Validation prompt tokens | 336,476 | 37,716 |
-| Test prompt tokens | 1,344,699 | 149,659 |
-| Estimated training token charge | $1.5078 | $0.1871 |
+[One-pass validation reports](reports/adapters-validation.json) · [CPU baseline](reports/validation.json) · [Error analysis](reports/looper.md#deposit-error-analysis)
 
-SDK counts show an 87.59% reduction in training tokens. The estimate assumes $0.37 per million tokens at either rank and excludes session and sampling fees. Override this rate with `python -m benchmark.compare --usd-per-million 0.37`. The test table repeats the original adapter training estimate because each test reuses its validation checkpoint. Count that charge only once.
+## Verify the published comparison
 
-## Reproduce locally
-
-Use Python 3.12 from the repository root. The first run downloads public inputs and verifies their hashes. Subsequent runs use the local cache. No model weights or GPU are needed locally.
+From the repository root, use Python 3.12. After installing dependencies, the verification command runs offline and needs no GPU or API key.
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
+python -m benchmark.evidence
+```
+
+Each row in the counts file groups identical combinations of true intent, full prediction and short prediction. Unknown outputs are replaced with `<invalid>`. Keeping the original first-seen intent order reproduces the seeded bootstrap. The verifier checks both accuracies, macro F1 scores, invalid counts, deposit metrics, paired changes and interval endpoints. It verifies the evaluation from the counts, without rerunning training.
+
+## Reproduce the experiment
+
+- **Data.** The loader checks input hashes and shuffles with seed 42. From 10,003 training rows it reserves 770 validation queries, removes 25 normalized matches to test and nine further matches to validation, leaving 9,199 rows. The official test set retains all 3,080 queries.
+- **Prompts.** The short version removes the list and “from this list” during both training and inference. It keeps the target intent name and end token. Only these targets contribute to cross-entropy. Evaluation uses greedy decoding with a 32-token limit and exact labels after whitespace and stop-token removal.
+- **Optimization.** Initial runs used one pass at a constant 0.0001. Both final runs used rank 32, two passes, AdamW with gradient norm limit 1.0 and cosine decay from 0.0002 toward zero. Pass two reshuffled with seed 43. Each run used 1,150 updates, a batch size of 16 with a final batch of 15 per pass, 95,218 supervised tokens and a capacity of 7,257 tokens per step.
+- **Uncertainty.** The [paired bootstrap](benchmark/paired.py) samples queries within each true intent 10,000 times with seed 42. The percentile interval describes query sampling for one checkpoint per recipe. Training variability remains unmeasured.
+- **Scope.** The base and one-pass rank-8 test results were available before the two-pass follow-up. The deposit diagnosis used training and validation data. Both two-pass checkpoints were fixed before their test evaluations. The original rank comparison is on validation. The test margin applies to the final rank-32 pair only.
+
+### Local commands
+
+Tests and dry runs fetch the public dataset and tokenizer on first use. These commands make no Looper requests.
+
+```bash
+python -m unittest discover -s tests -q
 python -m benchmark.baseline
 python -m benchmark.baseline --split test
-python -m benchmark.looper r8 --no-labels
-python -m benchmark.looper r32 --no-labels
+python -m benchmark.looper r32 --cosine
+python -m benchmark.looper r32 --cosine --no-labels
 ```
 
-The last two commands preview the short runs without contacting Goaly. A fresh plan shows 9,199 examples, 505,790 tokens and 575 updates. A saved checkpoint produces a zero-training plan.
+### Hosted commands for a fresh checkout
 
-## Hosted execution
-
-The training CLI uses Looper credits with `--execute`. The diagnostic CLI can also use sampling credits with `--probe-train`. Use your own [Looper API key](https://looper.goaly.ai/api-keys) at the hidden terminal prompt or supply it through a secret manager as `LOOPER_API_KEY`. Keep it out of source files and shell history. The SDK project is `banking77-lora-benchmark`.
-
-Start with a small run to exercise the dependency between two updates. Check that the checkpoint loads and predictions appear under `runs/smoke/r32/`. Its scores are for debugging only.
+These runs consume credits. Enter a [Looper API key](https://looper.goaly.ai/api-keys) at the hidden prompt or use a secret manager to supply `LOOPER_API_KEY`. Keep the validation folders in place for test evaluation.
 
 ```bash
-python -m benchmark.looper r32 --smoke --execute
-```
-
-Run each variant separately, checking cost and output quality between commands. The base model skips training. Each adapter starts from the same base weights.
-
-```bash
-python -m benchmark.looper base --execute
-python -m benchmark.looper r8 --execute
-python -m benchmark.looper r32 --execute
-python -m benchmark.looper r8 --no-labels --execute
-python -m benchmark.looper r32 --no-labels --execute
+python -m benchmark.looper r32 --cosine --execute
+python -m benchmark.looper r32 --cosine --no-labels --execute
 python -m benchmark.compare
-```
-
-Short runs use separate `r8-short` and `r32-short` folders under each split. Skip completed commands. Freeze the protocol after validation. These commands evaluate the same saved checkpoints on the official test set. Keep the validation folders in place.
-
-```bash
-python -m benchmark.looper base --split test --execute
-python -m benchmark.looper r8 --split test --execute
-python -m benchmark.looper r32 --split test --execute
-python -m benchmark.looper r8 --no-labels --split test --execute
-python -m benchmark.looper r32 --no-labels --split test --execute
+python -m benchmark.looper r32 --cosine --split test --execute
+python -m benchmark.looper r32 --cosine --no-labels --split test --execute
 python -m benchmark.compare --split test
 ```
 
-## Evaluation protocol
-
-- **Splits.** Seed 42 fixes the shuffle. Reserve 10 distinct validation queries per class from 10,003 training rows. Exclude 25 train rows overlapping test and nine additional matches to validation after case folding and word extraction. This leaves 9,199 training rows. All 3,080 official test rows are retained. Test text is used for overlap checking only during preparation.
-- **Original training recipe.** One epoch, batches of 16, AdamW at 0.0001, gradient norm limit 1.0. Only the answer and end token contribute to cross-entropy. Rank is the sole requested change between adapter configurations. The SDK does not expose a training seed here, so backend variation remains possible.
-- **Throughput.** The client can queue one extra batch. Looper orders operations in a single run by submission sequence. The client alternates backward passes and optimizer updates and checks every result before saving. For the one-pass runs, the largest full-run batch sets the training capacity at 7,218 tokens per step. Both ranks process the same examples. Training tokens per second use SDK token counts if complete, otherwise the local tokenizer count. The logged target count covers only the supervised tokens. For cost comparisons, record actual training charges and separate evaluation and session fees.
-- **Scoring.** All Qwen runs use the same non-thinking chat template and greedy decoding limit of 32 tokens. The full prompt lists labels in dataset order. Only surrounding whitespace and the final end token are removed. Unknown strings count as misses. Macro F1 includes all 77 intents.
-- **Decision.** For each rank separately, compute short minus full accuracy on all 3,080 official test queries. The short prompt passes if the lower endpoint of its paired 95% interval is above −1.00 percentage point. An interval entirely below −1.00 indicates a larger loss. Otherwise the result is inconclusive. Report both comparisons, macro F1 and invalid counts. Validation scores alone do not decide this test.
-- **Uncertainty.** For each completed pair, the comparison reports accuracy change in percentage points with a 95% percentile interval from 10,000 paired bootstrap samples stratified by intent. The interval reflects query sampling only. The comparison checks ordered split hashes and writes changed outcomes by query index in `runs/<split>/`.
-- **Timing.** Training wall time includes SDK round trips and excludes resource allocation and checkpoint upload. Evaluation time includes sampler startup. Peak GPU memory stays null unless measured on the hosted trainer. If available, record its GiB value in the validation metrics and document its source. Local RAM cannot substitute for GPU memory.
-
-## Recovery and review
-
-Logs, predictions and checkpoint metadata stay under the ignored `runs/` directory. When evaluation fails after saving, check checkpoint readiness and rerun the same command to reuse the checkpoint. An interrupted training loop with no checkpoint cannot resume. Check the dashboard for running jobs before restarting. Archive existing run folders before changing the prompt, model, data or optimizer. Completed hosted results are protected from accidental reruns.
-
-Before sharing results, review the aggregate comparison and record the measured cost, the most informative error pair, and one limitation. Keep raw logs, account details and keys private.
+For the one-pass grid, omit `--cosine` and use `r8` or `r32` with and without `--no-labels`. Use `base` alone for the untuned model. See [the experiment log](reports/looper.md) for diagnostics, the queueing pilot and recovery instructions. Local runs stay under the ignored `runs/` directory. The comparison lists unexecuted variants as pending.
 
 ## Resources
 
-[Banking77 by PolyAI](https://github.com/PolyAI-LDN/task-specific-datasets/tree/master/banking_data) · [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) · [Looper SDK](https://pypi.org/project/goaly-looper/0.1.0b11/) · [Goaly SFT tutorial](https://github.com/goalyinc/looper-cookbook/blob/main/tutorials/201_first_sft.ipynb)
+[Banking77](https://github.com/PolyAI-LDN/task-specific-datasets/tree/master/banking_data) · [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) · [Looper SDK](https://pypi.org/project/goaly-looper/0.1.0b11/) · [Goaly SFT tutorial](https://github.com/goalyinc/looper-cookbook/blob/main/tutorials/201_first_sft.ipynb)

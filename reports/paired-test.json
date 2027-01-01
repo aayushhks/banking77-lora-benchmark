@@ -1,0 +1,17 @@
+{
+  "comparison": "r32-cosine-short minus r32-cosine",
+  "training_usd_per_million_tokens": 0.37,
+  "fixed": 44,
+  "regressed": 49,
+  "delta_pp": -0.16233766233766234,
+  "low_pp_rounded": -0.78,
+  "high_pp_rounded": 0.45,
+  "margin_pp": -1.0,
+  "verdict": "passes",
+  "bootstrap": {
+    "resamples": 10000,
+    "seed": 42,
+    "strata": "gold intent",
+    "interval": "95% percentile"
+  }
+}

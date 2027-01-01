@@ -55,4 +55,15 @@ The one-pass rank-32 short adapter got 683 of 770 validation queries right, five
 
 The local audit decoded all 171 deposit targets correctly and verified their supervision masks. In a separate training-set probe, rank 32 short produced zero correct deposit labels. It returned the bank-transfer balance label 166 times (97.08%), transfer timing twice, and three other intents once each. This was an inference-only check of the existing checkpoint. It measures fit on seen queries and is excluded from validation and test scores.
 
-The follow-up evaluates a two-pass cosine schedule on validation. Track deposit precision alongside recall to catch false positives, inspect all zero-recall intents and compare accuracy and macro F1 against the one-pass short baseline. Use a matched full-list control to measure the prompt effect under the new recipe. A recovery would leave the contributions of the learning rate, schedule and additional training unresolved.
+## Two-pass follow-up
+
+The short adapter improved from 683 to 712 correct validation answers. Seven of the 29 net gains came from the deposit intent. The full version reached 714. Both used a new peak learning rate, cosine decay and a reshuffled second pass. With both checkpoints fixed, the short version reached 2,905/3,080 on test and the full version reached 2,910/3,080. Both models classified at least one query correctly for every intent.
+
+Both adapters confused a reverted top-up with a failed top-up five times on test. The short model also routed four unrecognized card payments to the compromised-card intent. These are candidates for manual review with a domain specialist before routing real customers. The matching error counts alone cannot establish that the two adapters missed the same queries.
+
+## Reproduction notes
+
+- Run `python -m benchmark.efficiency` to inspect the pilot plan. The flags `--execute serial` and `--execute queued` each submit a separate paid run.
+- After the four one-pass validation runs, `python -m benchmark.diagnose` checks stored predictions and masks locally. Add `--cosine` for the follow-up. The optional `--probe-train` flag spends sampling credits on the selected short checkpoint and caches results separately.
+- If sampling fails after a checkpoint is saved, check its publication status and repeat the same command. Before entering a key, confirm the plan shows zero training examples. If training stopped before a checkpoint was saved, check for an active hosted session before starting over.
+- `python -m benchmark.evidence --export` builds the published grouped counts from the two original test prediction files after checking their identities and metrics. For fresh experiments, use `python -m benchmark.compare --split test` to compute a new comparison. Keep the published files separate from new measurements.

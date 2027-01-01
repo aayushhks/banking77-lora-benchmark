@@ -1,0 +1,66 @@
+{
+  "model": "Qwen/Qwen3.5-4B",
+  "split": "test",
+  "variant": "r32-cosine-short",
+  "no_labels": true,
+  "recipe": {
+    "epochs": 2,
+    "schedule": "cosine",
+    "peak_lr": 0.0002,
+    "second_pass_seed": 43
+  },
+  "examples_seen": 18398,
+  "train_seconds": 1377.6518600829877,
+  "train_rows": 9199,
+  "train_tokens": 1011580,
+  "token_source": "sdk",
+  "target_tokens": 95218,
+  "tokens_per_second": 734.2783974022755,
+  "optimizer_steps": 1150,
+  "eval_prompt_tokens": 149659,
+  "peak_gpu_memory_gib": null,
+  "eval_seconds": 455.82296412531286,
+  "split_sha256": "ff1b5ccd69c1a1e63eb6317410eb0424564757577a19ad75db4d8345cc97c71f",
+  "zero_recall_intents": [],
+  "deposit": {
+    "correct": 37,
+    "total": 40,
+    "predicted": 37,
+    "recall": 0.925,
+    "precision": 1.0,
+    "as_bank_transfer": 0,
+    "bank_transfer_as_deposit": 0
+  },
+  "n": 3080,
+  "correct": 2905,
+  "accuracy": 0.9431818181818182,
+  "macro_f1": 0.9440806510631781,
+  "invalid": 5,
+  "confusions": [
+    {
+      "actual": "top_up_reverted",
+      "predicted": "top_up_failed",
+      "count": 5
+    },
+    {
+      "actual": "card_arrival",
+      "predicted": "card_delivery_estimate",
+      "count": 4
+    },
+    {
+      "actual": "fiat_currency_support",
+      "predicted": "exchange_via_app",
+      "count": 4
+    },
+    {
+      "actual": "card_payment_not_recognised",
+      "predicted": "compromised_card",
+      "count": 4
+    },
+    {
+      "actual": "balance_not_updated_after_bank_transfer",
+      "predicted": "transfer_timing",
+      "count": 4
+    }
+  ]
+}
