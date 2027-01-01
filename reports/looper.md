@@ -12,6 +12,18 @@ All three Qwen3.5-4B runs used the same ordered 770 validation queries, with 10 
 
 Rank 32 gained one net correct answer over rank 8 and took 90.84 seconds longer to train. Both adapters confused card arrival with delivery estimates on four queries each. The base model made that error eight times. Aggregate counts cannot identify which individual errors changed. Run `python -m benchmark.compare` with the local prediction files for paired changes and intervals.
 
+## December training tokens
+
+| Workload | Calculation | Tokens |
+| --- | ---: | ---: |
+| Completed smoke runs | 7,095 + 14,221 | 21,316 |
+| Serial and queued pilot | 2 × 142,017 | 284,034 |
+| One-pass runs at ranks 8 and 32 | 2 × (4,075,002 + 505,790) | 9,161,584 |
+| Two-pass runs at rank 32 | 8,150,004 + 1,011,580 | 9,161,584 |
+| **Total** | | **18,628,518** |
+
+This total matches the reported December LoRA training volume. At the billed rate of $0.37 per million, it corresponds to $6.89 in training token charges before credits. Individual charges are calculated from token counts using that common rate. Sampling and session charges are separate. The training-set probe and test evaluations reused existing checkpoints.
+
 ## Queueing pilot
 
 We applied Goaly's [operation ordering technique](https://github.com/goalyinc/looper-cookbook/blob/main/tutorials/203_operations.ipynb) with [one extra update queued](https://github.com/goalyinc/looper-cookbook/blob/main/tutorials/204_sft_loop.ipynb). Each mode started a separate rank-32 trainer using the same 320 examples, 20 batches and 142,017 tokens.
@@ -21,7 +33,7 @@ We applied Goaly's [operation ordering technique](https://github.com/goalyinc/lo
 | Serial | 112.01 | 141.01 | 1,267.9 | 3,041.1 | 0.21943 |
 | Queued | 98.69 | 125.34 | 1,439.0 | 4,080.2 | 0.22025 |
 
-One pair showed 1.135× throughput overall and 1.342× after the first two steps. Startup and service conditions can vary. Both modes processed the same token volume. At the reported rate of $0.37 per million training tokens, both cost an estimated $0.0525 in training tokens. Session and sampling charges are separate.
+One pair showed 1.135× throughput overall and 1.342× after the first two steps. Startup and service conditions can vary. Both modes processed the same token volume. At the billed rate, the training token charge was $0.0525 per mode.
 
 ## Looper feedback
 
@@ -32,7 +44,7 @@ One pair showed 1.135× throughput overall and 1.342× after the first two steps
 
 ## Short-prompt findings
 
-Both short runs used 505,790 training tokens and 47,609 supervised targets over 575 updates. At the reported $0.37 per million, the token charge falls from $1.5078 to $0.1871 per adapter. Session and sampling charges are separate. The two short runs averaged 1.60 and 1.35 seconds per update at ranks 8 and 32, including the first step. These timings cannot establish a fixed latency floor.
+Both short runs used 505,790 training tokens and 47,609 supervised targets over 575 updates. At the billed rate of $0.37 per million, the token charge falls from $1.5078 to $0.1871 per adapter. Session and sampling charges are separate. The two short runs averaged 1.60 and 1.35 seconds per update at ranks 8 and 32, including the first step. These timings cannot establish a fixed latency floor.
 
 | Validation comparison | Accuracy change (pp) | Paired 95% interval (pp) | Fixed | Regressed |
 | --- | ---: | ---: | ---: | ---: |

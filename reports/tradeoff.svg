@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 430" width="1080" height="430" role="img" aria-labelledby="title desc">
   <title id="title">Training cost and paired test accuracy on Banking77</title>
-  <desc id="desc">At 37 cents per million training tokens the full list costs about $3.02 and the short prompt costs $0.37. Short minus full accuracy is minus 0.16 percentage points. Its paired 95 percent interval of minus 0.78 to plus 0.45 clears the minus one point threshold.</desc>
+  <desc id="desc">At the billed rate of 37 cents per million training tokens, the two-pass training charges were $3.02 with the full list and $0.37 with the short prompt. Short minus full accuracy is minus 0.16 percentage points. Its paired 95 percent interval of minus 0.78 to plus 0.45 clears the minus one point threshold.</desc>
   <rect width="1080" height="430" rx="16" fill="#f4f7fa"/>
   <g font-family="Arial, Liberation Sans, sans-serif" fill="#122940">
     <text x="36" y="42" font-size="16" font-weight="bold" letter-spacing="1.9" fill="#446079">BANKING77   /   QWEN3.5-4B   /   LORA RANK 32</text>
@@ -10,7 +10,7 @@
       <text x="552" y="113">Accuracy change on 3,080 queries</text>
     </g>
     <g font-size="18" fill="#496078">
-      <text x="36" y="144">Estimated at $0.37 per million tokens</text>
+      <text x="36" y="144">Billed rate of $0.37 per million tokens</text>
       <text x="552" y="144">Short minus full, percentage points</text>
     </g>
     <g font-size="19" font-weight="bold">

@@ -1,8 +1,8 @@
 # Banking77 · How much does the label list cost?
 
-Removing the 77 intent names from every prompt reduced **training tokens by 87.59%** and **training time by 33.44%** in a matched pair of LoRA runs on Goaly Looper. The short prompt got **2,905 of 3,080** test queries right, five fewer than the full list. It met the accuracy criterion set before the final comparison.
+Removing the list of 77 intent names from training and inference prompts cut **training tokens by 87.59%** in each of three matched pairs on Goaly Looper. Training time fell by **7% to 33%** across the pairs. On the official Banking77 test set, the two-pass rank-32 short prompt scored **94.32%** versus **94.48%** with the full list, a difference of five answers in 3,080 queries.
 
-![Training cost fell from $3.02 to $0.37. Short minus full accuracy was −0.16 percentage points, with a 95% interval from −0.78 to +0.45.](reports/tradeoff.svg)
+![The two-pass training token charge fell from $3.02 to $0.37. Short minus full accuracy was −0.16 percentage points, with a 95% interval from −0.78 to +0.45.](reports/tradeoff.svg)
 
 ## Official test results
 
@@ -16,27 +16,40 @@ Each of the 77 banking intents has 40 test queries. The final comparison uses th
 | [Rank 32, two passes, full list](reports/r32-cosine-test.json) | 2,910 | **94.48%** | **94.47%** | 0 |
 | [Rank 32, two passes, short](reports/r32-cosine-short-test.json) | 2,905 | **94.32%** | **94.41%** | 5 |
 
+**Which comparison was tested?** The [December 31 protocol](https://github.com/aayushhks/banking77-lora-benchmark/commit/2f7a0211fe7e3f66efdf2bd89dc9e2304774cfb9) called for comparing full and short prompts separately at ranks 8 and 32. In validation, both one-pass short adapters missed all 10 delayed cheque or cash deposit queries. We kept the one-point margin and tested the two-pass rank-32 pair instead. Of the four one-pass adapters, only rank 8 with the full list was evaluated on the test set.
+
 **Decision rule.** The lower endpoint of the paired 95% interval for short minus full accuracy had to exceed −1.00 percentage point. The observed difference was **−0.16 points** with a **95% interval of −0.78 to +0.45**. The lower endpoint cleared the margin by 0.22 points. The interval includes zero, so either prompt could be more accurate.
 
-**What changed.** Both adapters answered 2,861 queries correctly and missed 126. The short prompt fixed 44 errors and introduced 49. Five short outputs fell outside the allowed label set. They count as errors. A production router should validate every output against the 77 labels and send invalid responses to a fallback queue. These results exclude any fallback.
+**What changed.** Both adapters answered 2,861 queries correctly and missed 126. The short prompt fixed 44 errors and introduced 49. Its five invalid outputs count as errors. The full prompt got two of those five queries right and missed the other three. A production router should validate every output against the 77 labels and send invalid responses to a fallback queue. These results exclude any fallback.
 
 [Paired summary](reports/paired-test.json) · [Grouped prediction counts](reports/paired-counts.csv) · [Experiment log and Looper feedback](reports/looper.md)
 
 ## Cost and time
 
+Each row compares one full-list run and one short run with the same rank and training recipe. The reductions use unrounded timings. Service startup and scheduling can vary between runs.
+
+| LoRA recipe | Full list | Short prompt | Training time saved |
+| --- | ---: | ---: | ---: |
+| Rank 8, one pass | 16.61 min | 15.37 min | 7.44% |
+| Rank 32, one pass | 18.12 min | 12.91 min | 28.75% |
+| Rank 32, two passes | 34.50 min | 22.96 min | 33.44% |
+
+### Final two-pass comparison
+
 | Per rank-32 checkpoint | Full list | Short prompt | Change |
 | --- | ---: | ---: | ---: |
 | Training tokens reported by SDK | 8,150,004 | 1,011,580 | −87.59% |
-| Estimated training token charge | $3.0155 | $0.3743 | −87.59% |
-| Training time | 34.50 min | 22.96 min | −33.44% |
+| Training token charge at billed rate | $3.0155 | $0.3743 | −87.59% |
 | Test prompt tokens | 1,344,699 | 149,659 | −88.87% |
 | Test evaluation time | 438.17 s | 455.82 s | +4.03% |
 
-Charges use the reported rate of $0.37 per million training tokens. They exclude sessions and inference. Testing reused both checkpoints. Training time includes SDK round trips and excludes resource allocation and checkpoint upload. Test time includes sampler startup. The shorter test prompts took 17.65 seconds longer in this pair, so the experiment provides no evidence of a serving speedup. Peak GPU memory was unavailable.
+The December billing summary reported **18,628,518 LoRA training tokens at $0.37 per million**, matching the [run totals](reports/looper.md#december-training-tokens). The per-checkpoint charges above use each run’s SDK token count at that rate. They exclude inference and session fees. Testing reused both checkpoints.
+
+Training time includes SDK round trips and excludes resource allocation and checkpoint upload. Test time includes sampler startup. The short prompt took 17.65 seconds longer to evaluate in this pair despite using fewer input tokens. Peak GPU memory was unavailable.
 
 ## What prompted the second experiment
 
-At one pass, increasing rank from 8 to 32 with the full list gained just **one validation answer** and left the training token count unchanged. Removing the repeated list reduced the token count substantially. It also exposed a failure hidden by the aggregate score.
+With one pass and the full list, rank 32 gained **one validation answer** over rank 8 at the same training token count. [Looper’s LoRA implementation](https://looper.goaly.ai/wiki/models.html) multiplies the adapter output by `32 / rank`. That gives a multiplier of **4 at rank 8** and **1 at rank 32**. The rank comparison therefore changes both adapter capacity and scaling. Both final prompt variants used rank 32 and the same multiplier.
 
 | Validation run | Correct / 770 | Accuracy | Macro F1 | Cheque or cash deposit recall |
 | --- | ---: | ---: | ---: | ---: |
@@ -72,7 +85,7 @@ Each row in the counts file groups identical combinations of true intent, full p
 - **Prompts.** The short version removes the list and “from this list” during both training and inference. It keeps the target intent name and end token. Only these targets contribute to cross-entropy. Evaluation uses greedy decoding with a 32-token limit and exact labels after whitespace and stop-token removal.
 - **Optimization.** Initial runs used one pass at a constant 0.0001. Both final runs used rank 32, two passes, AdamW with gradient norm limit 1.0 and cosine decay from 0.0002 toward zero. Pass two reshuffled with seed 43. Each run used 1,150 updates, a batch size of 16 with a final batch of 15 per pass, 95,218 supervised tokens and a capacity of 7,257 tokens per step.
 - **Uncertainty.** The [paired bootstrap](benchmark/paired.py) samples queries within each true intent 10,000 times with seed 42. The percentile interval describes query sampling for one checkpoint per recipe. Training variability remains unmeasured.
-- **Scope.** The base and one-pass rank-8 test results were available before the two-pass follow-up. The deposit diagnosis used training and validation data. Both two-pass checkpoints were fixed before their test evaluations. The original rank comparison is on validation. The test margin applies to the final rank-32 pair only.
+- **Scope.** The base and one-pass rank-8 test results were available before the two-pass follow-up. The deposit diagnosis used training and validation data. Both two-pass checkpoints were fixed before their test evaluations. The rank comparison uses validation data. The final test supports a claim about prompt length at rank 32 only.
 
 ### Local commands
 
